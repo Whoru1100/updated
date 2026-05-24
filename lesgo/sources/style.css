@@ -1,0 +1,355 @@
+:root { 
+    --primary: #6F4E37; --accent: #f39c12; --border: #E0D7D0; 
+    --bg: #fdfaf7; --white: #ffffff; --text: #333;
+    --success: #27ae60; --ojol-color: #00AA13; --danger: #e74c3c;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { 
+    font-family: 'Poppins', sans-serif; margin: 0; background: var(--bg); color: var(--text); 
+    min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    scroll-behavior: smooth;
+}
+
+.navbar { 
+    background: var(--primary); color: var(--white); 
+    padding: 30px 20px 60px; text-align: center;
+    border-radius: 0 0 50% 50% / 0 0 20px 20px;
+    position: relative; z-index: 1;
+}
+
+.navbar h1 { 
+    margin: 0; font-size: 1.5rem; letter-spacing: 1px; 
+    display: flex; align-items: center; justify-content: center; gap: 15px; 
+}
+
+.navbar-logo {
+    width: 80px; height: 80px; border-radius: 50%;
+    object-fit: cover; border: 2px solid rgba(255,255,255,0.4);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+
+/* 🎯 PERBAIKAN UTAMA: Memastikan pembungkus aplikasi (user & admin) selalu berada di tengah halaman */
+#main-app { 
+    padding: 0 15px 140px; margin-top: -30px; 
+    position: relative; z-index: 10;
+    display: flex; justify-content: center; /* Membuat kontainer condong ke tengah */
+    width: 100%;
+}
+
+/* 🎯 RESPONSIVITAS: Lebar maksimal kontainer admin dibuat lebih luas dikit (550px) agar layout tombol tidak sesak */
+.container { 
+    width: 100%; 
+    max-width: 550px; 
+    margin: 0 auto; /* Penengah cadangan browser lawas */
+}
+
+.card { 
+    background: var(--white); padding: 20px; border-radius: 24px; 
+    border: 1px solid var(--border); box-shadow: 0 10px 25px rgba(0,0,0,0.05); 
+    margin-bottom: 20px;
+}
+
+.card h3 { 
+    margin: 0 0 15px 0; font-size: 0.9rem; color: var(--primary); 
+    text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid #eee; padding-bottom: 10px;
+}
+
+.menu-grid { 
+    display: none;
+    grid-template-columns: 1fr 1fr; gap: 12px; 
+    margin-bottom: 20px; max-height: 400px; overflow-y: auto; padding: 5px;
+}
+
+.menu-grid::-webkit-scrollbar { width: 5px; }
+.menu-grid::-webkit-scrollbar-thumb { background: #eee; border-radius: 10px; }
+
+.menu-card { 
+    background: var(--white); border: 1px solid var(--border); 
+    border-radius: 18px; overflow: hidden; cursor: pointer; transition: 0.2s;
+    position: relative; display: block;
+}
+
+.menu-card:active { transform: scale(0.96); }
+.menu-card img { width: 100%; height: 110px; object-fit: cover; }
+
+.menu-info { 
+    padding: 12px 10px; 
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; 
+}
+.menu-info b { display: block; font-size: 0.85rem; width: 100%; text-align: center; margin-bottom: 2px; }
+.menu-info span { font-size: 0.8rem; color: var(--accent); font-weight: 600; display: block; width: 100%; text-align: center; }
+
+.steam-container {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 3px; z-index: 2; pointer-events: none;
+}
+.steam-line {
+    width: 2px; height: 15px; background: rgba(255,255,255,0.6);
+    border-radius: 2px; animation: steam-rise 2s infinite ease-in-out; opacity: 0;
+}
+@keyframes steam-rise {
+    0% { transform: translateY(0) scaleX(1); opacity: 0; }
+    50% { transform: translateY(-10px) scaleX(1.5); opacity: 0.6; }
+    100% { transform: translateY(-20px) scaleX(2); opacity: 0; }
+}
+
+#cart-list { max-height: 200px; overflow-y: auto; margin-bottom: 10px; }
+.cart-item { 
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 0; border-bottom: 1px dashed #ddd;
+}
+.item-info { display: flex; flex-direction: column; gap: 2px; }
+.item-info b { font-size: 0.9rem; }
+.item-info span { font-size: 0.8rem; color: var(--accent); font-weight: 600; }
+
+.qty-controls { display: flex; align-items: center; gap: 12px; background: #f5f0ed; padding: 5px 10px; border-radius: 12px; }
+.btn-qty { border: none; background: none; color: var(--primary); font-weight: bold; font-size: 1.2rem; cursor: pointer; padding: 0 5px; }
+.qty-val { font-size: 0.9rem; font-weight: 600; min-width: 15px; text-align: center; }
+
+select, input { 
+    width: 100%; padding: 12px 15px; border-radius: 12px; 
+    border: 1px solid var(--border); font-family: 'Poppins', sans-serif; font-size: 0.9rem;
+    background: #fff; outline: none; margin-bottom: 10px; color: #555;
+}
+
+#error-msg {
+    color: var(--danger); font-size: 0.75rem; font-weight: 600;
+    margin-top: -5px; margin-bottom: 10px; display: none; text-align: center;
+}
+
+.sched-box { 
+    background: #f9f6f4; padding: 15px; border-radius: 15px; 
+    border: 1px solid var(--border); margin-bottom: 10px;
+    display: none; animation: fadeIn 0.3s;
+}
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    50% { transform: translateX(5px); }
+    75% { transform: translateX(-5px); }
+}
+.shake { animation: shake 0.4s ease-in-out; }
+
+.btn-pay { 
+    background: var(--accent); color: var(--white); width: 100%; padding: 16px; 
+    border: none; border-radius: 15px; font-weight: bold; cursor: pointer; 
+    margin-top: 10px; font-size: 1rem; box-shadow: 0 4px 15px rgba(243, 156, 18, 0.3);
+    transition: 0.3s;
+}
+.btn-pay:disabled { 
+    background: #ccc !important; box-shadow: none !important; cursor: not-allowed !important; opacity: 0.8;
+}
+
+.status-badge { padding: 4px 10px; border-radius: 10px; font-size: 0.7rem; font-weight: bold; }
+
+.btn-cancel-order {
+    background: none; border: 1px solid var(--danger); color: var(--danger);
+    font-size: 0.7rem; font-weight: 600; padding: 3px 8px; border-radius: 8px;
+    cursor: pointer; margin-top: 8px; transition: 0.2s; display: inline-block;
+}
+.btn-cancel-order:active { background: rgba(231, 76, 60, 0.1); }
+
+.tag-ojol {
+    display: inline-block; margin-top: 4px; font-size: 0.65rem; font-weight: bold;
+    color: var(--ojol-color); background: rgba(0, 170, 19, 0.1); padding: 2px 6px; border-radius: 5px;
+}
+
+.waves-outer { 
+    position: fixed; bottom: 0; left: 0; width: 100%; height: auto; 
+    pointer-events: none; z-index: 0; line-height: 0; display: flex; flex-direction: column;
+}
+.waves { position: relative; width: 100%; height: 60px; min-height: 60px; margin-bottom: -1px; }
+.parallax > use { animation: move-forever 25s cubic-bezier(.55,.5,.45,.5) infinite; }
+.parallax > use:nth-child(1) { animation-delay: -2s; animation-duration: 7s; }
+.parallax > use:nth-child(2) { animation-delay: -3s; animation-duration: 10s; }
+.parallax > use:nth-child(3) { animation-delay: -4s; animation-duration: 13s; }
+.parallax > use:nth-child(4) { animation-delay: -5s; animation-duration: 20s; }
+@keyframes move-forever { 0% { transform: translate3d(-90px,0,0); } 100% { transform: translate3d(85px,0,0); } }
+.wave-base { background: var(--primary); height: 80px; width: 100%; margin-top: -1px; }
+
+#login-screen { 
+    position: fixed; inset: 0; background: var(--primary); z-index: 1000; display: flex; align-items: center; justify-content: center; 
+}
+
+/* ==========================================================================
+   KODE TAMBAHAN UNTUK DASHBOARD ADMIN (OPTIMAL & TENGAH)
+   ========================================================================== */
+.stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 25px; }
+.stat-card { 
+    background: var(--white); padding: 15px 10px; border-radius: 20px; 
+    text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+    border-bottom: 4px solid transparent;
+}
+.stat-card.active { border-color: var(--accent); }
+.stat-card.done { border-color: var(--success); }
+.stat-card h2 { margin: 5px 0 0; color: var(--primary); font-size: 1.8rem; }
+.stat-card small { font-weight: 600; color: #7f8c8d; text-transform: uppercase; font-size: 0.7rem; display: block; }
+
+.admin-card { background: var(--white); padding: 20px; border-radius: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); margin-bottom: 25px; border: 1px solid var(--border); }
+.card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+.card-header h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+.scroll-container { min-height: 100px; max-height: 520px; overflow-y: auto; padding-right: 5px; }
+
+/* Menghaluskan tampilan scroll di area admin */
+.scroll-container::-webkit-scrollbar { width: 5px; }
+.scroll-container::-webkit-scrollbar-thumb { background: #e0e0e0; border-radius: 10px; }
+
+.q-item { 
+    padding: 14px; background: #fff; border-radius: 18px; margin-bottom: 14px; 
+    border: 1px solid #f0f0f0; display: flex; align-items: center; gap: 12px;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+.q-item:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
+
+.list-number-wrapper { display: flex; flex-direction: column; align-items: center; min-width: 60px; text-align: center; border-right: 1px solid #eee; padding-right: 10px; }
+.list-number-label { font-size: 0.55rem; color: #7f8c8d; font-weight: 600; text-transform: uppercase; }
+.list-number-value { font-size: 1.2rem; font-weight: 800; color: var(--primary); }
+
+.q-id-box { background: #3d2b1f; color: #fff; min-width: 55px; height: 50px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.q-id-box small { font-size: 0.5rem; text-transform: uppercase; opacity: 0.7; }
+.q-id-box span { font-size: 1rem; font-weight: 700; }
+
+.info { flex: 1; min-width: 0; }
+.info b { display: block; font-size: 0.9rem; color: #333; margin-bottom: 2px; text-align: left; word-break: break-word; }
+.info small { color: #7f8c8d; font-size: 0.75rem; display: block; text-align: left; }
+
+.status-tag { font-size: 0.6rem; padding: 3px 8px; border-radius: 20px; font-weight: 700; text-transform: uppercase; margin-top: 6px; display: inline-block; }
+.btn-group { display: flex; gap: 6px; align-items: center; }
+.btn { border: none; border-radius: 12px; cursor: pointer; font-weight: 600; transition: all 0.2s; display: flex; align-items: center; justify-content: center; padding: 8px 12px; font-size: 0.75rem; height: 40px; }
+.btn:active { transform: scale(0.95); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-call { background: var(--accent); color: white; width: 40px; height: 40px; font-size: 1.1rem; padding: 0; position: relative; flex-shrink: 0; }
+.btn-call:disabled { background: #dcdde1 !important; color: #7f8c8d !important; border: 1px solid #b2bec3; opacity: 0.6; cursor: not-allowed; }
+.call-badge { position: absolute; top: -4px; right: -4px; background: var(--danger); color: white; font-size: 0.6rem; padding: 1px 5px; border-radius: 10px; border: 1.5px solid white; font-weight: bold; }
+
+.btn-process { background: #f3f4f6; color: var(--primary); border: 1px solid #ddd; }
+.btn-done { background: var(--success); color: white; }
+.btn-del { background: #fff1f0; color: var(--danger); border: 1px solid #ffa39e; }
+.btn-refresh { background: none; border: 1px solid var(--primary); color: var(--primary); padding: 5px 12px; border-radius: 8px; font-size: 0.75rem; cursor: pointer; font-weight: 600; }
+.btn-refresh:hover { background: var(--primary); color: white; }
+.empty-state { text-align: center; padding: 40px; color: #7f8c8d; font-style: italic; font-size: 0.85rem; }
+
+/* ==========================================================================
+   MEDIA QUERIES: SMARTPHONE & LAYAR KECIL (RESPONSIF JUARA)
+   ========================================================================== */
+@media (max-width: 600px) {
+    #main-app { padding: 0 10px 120px; }
+    
+    /* Membuat struktur item antrian di admin mengalir ke bawah (tidak terpotong kanan) */
+    .q-item { 
+        flex-wrap: wrap; 
+        padding: 12px; 
+        gap: 10px;
+    }
+    
+    .list-number-wrapper { 
+        border: none; 
+        padding: 0; 
+        min-width: auto; 
+        flex-direction: row; 
+        gap: 5px; 
+        width: 100%; 
+        border-bottom: 1px dashed #eee;
+        padding-bottom: 6px;
+        justify-content: flex-start;
+    }
+    .list-number-value { font-size: 0.9rem; }
+    
+    .q-id-box {
+        height: 45px;
+        min-width: 50px;
+    }
+    
+    /* Tombol aksi melebar penuh agar jempol kasir mudah mengetuknya */
+    .btn-group { 
+        width: 100%; 
+        margin-top: 10px; 
+        border-top: 1px solid #f9f9f9;
+        padding-top: 10px;
+    }
+    .btn-group .btn:not(.btn-call) { 
+        flex: 1; 
+        height: 42px; 
+        font-size: 0.75rem;
+    }
+    .btn-call {
+        height: 42px;
+        width: 42px;
+    }
+}
+
+/* ==========================================================================
+   KODE TAMBAHAN UNTUK KARTU STATUS PELANGGAN (COKELAT & BULAT)
+   ========================================================================== */
+.q-card-customer-custom {
+    background: var(--white);
+    border-radius: 20px;            /* Sudut luar kartu status melengkung bulat halus */
+    border-left: 8px solid var(--primary); /* Pinggiran tebal cokelat kopi di sisi kiri */
+    box-shadow: 0 4px 15px rgba(111, 78, 55, 0.06);
+    padding: 16px;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.q-id-customer-circle {
+    background: var(--primary);    /* Warna lingkaran nomor antrian cokelat kopi */
+    color: var(--white);
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;             /* Mengunci wadah nomor antrian menjadi bulat lingkaran sempurna */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    font-weight: 800;
+    box-shadow: 0 4px 10px rgba(111, 78, 55, 0.25);
+    flex-shrink: 0;                 /* Menjaga lingkaran tidak gepeng di layar HP manapun */
+}
+
+.q-info-customer-box {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ==========================================================================
+   🟢 KODE TAMBAHAN: TOMBOL JIKA BELUM/GAGAL SCAN QR CODE
+   ========================================================================== */
+.btn-scan-alt {
+    background-color: var(--primary); /* Menggunakan warna cokelat utama Cafe Fairuz */
+    color: var(--white);
+    border: none;
+    padding: 14px 20px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    font-family: 'Poppins', sans-serif;
+    border-radius: 15px; /* Mengikuti radius kelengkungan box input Anda */
+    cursor: pointer;
+    width: 100%;
+    margin-top: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 12px rgba(111, 78, 55, 0.15);
+    transition: all 0.2s ease-in-out;
+}
+
+.btn-scan-alt:hover {
+    background-color: #5a3f2c; /* Efek cokelat yang sedikit lebih gelap saat disentuh */
+    transform: translateY(-1px);
+    box-shadow: 0 6px 15px rgba(111, 78, 55, 0.25);
+}
+
+.btn-scan-alt:active {
+    transform: scale(0.98);
+}

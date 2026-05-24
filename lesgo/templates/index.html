@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cafe Fairuz</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght=400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    
+    <link rel="stylesheet" href="/sources/style.css">
+    
+    <style>
+        /* Fallback variabel CSS jika belum terdefinisi di style.css */
+        :root {
+            --primary: #6F4E37;
+            --bg: #f8fafc;
+        }
+
+        /* Gaya spesifik komponen dinamis halaman utama */
+        .sub-platform-card.active, 
+        .sub-platform-card.sub-platform-active {
+            background-color: #6F4E37 !important;
+            color: white !important;
+            border-color: #6F4E37 !important;
+        }
+        
+        #order-status-container, 
+        #waiting-list-container {
+            margin-top: 20px;
+            background: #ffffff;
+            padding: 15px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Gaya tambahan khusus tombol di dalam waiting list */
+        .btn-secondary-pay {
+            background: #ffffff;
+            color: var(--primary);
+            border: 2px solid var(--primary);
+            padding: 10px 15px;
+            border-radius: 12px;
+            width: 100%;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 12px;
+            transition: all 0.2s ease;
+            font-size: 0.9rem;
+        }
+        
+        .btn-secondary-pay:hover {
+            background: var(--primary);
+            color: #ffffff;
+        }
+
+        /* 🎨 Styling Modal Pembatalan Kustom (SweetAlert2) */
+        .swal-custom-pembatalan-popup {
+            border-radius: 16px !important;
+            padding: 30px 20px !important;
+            font-family: 'Poppins', sans-serif !important;
+        }
+        
+        .swal-custom-pembatalan-title {
+            font-size: 1.35rem !important;
+            font-weight: bold !important;
+            color: #4a4a4a !important;
+            margin-top: 15px !important;
+        }
+        
+        .swal-custom-pembatalan-text {
+            font-size: 0.95rem !important;
+            color: #777777 !important;
+            margin-bottom: 25px !important;
+        }
+        
+        .swal-custom-btn-ya {
+            background-color: #e54d42 !important;
+            color: white !important;
+            border: none !important;
+            padding: 12px 24px !important;
+            font-size: 0.95rem !important;
+            font-weight: bold !important;
+            border-radius: 8px !important;
+            margin: 0 8px !important;
+            cursor: pointer;
+        }
+        
+        .swal-custom-btn-tidak {
+            background-color: #6d4c41 !important;
+            color: white !important;
+            border: none !important;
+            padding: 12px 24px !important;
+            font-size: 0.95rem !important;
+            font-weight: bold !important;
+            border-radius: 8px !important;
+            margin: 0 8px !important;
+            cursor: pointer;
+        }
+
+        /* 📦 Tampilan Badge Indikator Sisa Stok Pelanggan */
+        .stok-badge-info {
+            display: block;
+            width: max-content;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #27ae60;
+            background: #e8f8f0;
+            padding: 2px 8px;
+            border-radius: 20px;
+            margin-top: 5px;
+            font-family: 'Poppins', sans-serif;
+        }
+        .stok-badge-info.habis {
+            color: #c0392b !important;
+            background: #fdedec !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div style="background:#fff; padding:40px; border-radius:35px; text-align:center; width:90%; max-width:360px; z-index: 10; position: relative;">
+            <h2 style="color:var(--primary); margin:0;">☕ Cafe Fairuz</h2>
+            <p style="color:#777; margin-bottom:25px;">Selamat datang di Cafe Fairuz</p>
+            <button class="btn-pay" onclick="if(typeof start === 'function') { start(); } else { document.getElementById('login-screen').style.display='none'; document.getElementById('menu-container').style.display='grid'; }" style="margin:0">MULAI PESAN</button>
+        </div>
+    </div>
+
+    <nav class="navbar">
+        <h1>
+            <img src="/static/img/avatarlogo.png" alt="Logo" class="navbar-logo">
+            Cafe Fairuz
+        </h1>
+    </nav>
+
+    <div id="main-app">
+        <div class="container">
+            <div class="card">
+                <h3>🛒 Pilihan Menu</h3>
+                
+                <select id="category-filter" onchange="filterMenu()" style="margin-bottom: 20px;">
+                    <option value="" disabled selected>🔍 Silahkan pilih menu</option>
+                    <option value="semua">📑 Semua Menu</option>
+                    <option value="minuman">☕ Minuman</option>
+                    <option value="snack">🍟 Snack / Cemilan</option>
+                    <option value="makanan">🍲 Makanan Berat</option>
+                </select>
+
+                <div class="menu-grid" id="menu-container" style="display: none;">
+                    <div class="menu-card" data-category="minuman" onclick="add('Air Putih', 5000)">
+                        <img src="/static/img/air_putih.jpg" alt="Air Putih">
+                        <div class="menu-info"><b>Air Putih</b><span>5rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="minuman" onclick="add('Kopi Aren', 15000)">
+                        <img src="/static/img/kopi_aren.jpg" alt="Kopi Aren">
+                        <div class="menu-info"><b>Kopi Aren</b><span>15rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="minuman" onclick="add('Kopi Susu', 12000)">
+                        <img src="/static/img/kopi_susu.jpg" alt="Kopi Susu">
+                        <div class="menu-info"><b>Kopi Susu</b><span>12rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="minuman" onclick="add('Matcha Latte', 18000)">
+                        <img src="/static/img/matcha_latte.jpg" alt="Matcha Latte">
+                        <div class="menu-info"><b>Matcha Latte</b><span>18rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="minuman" onclick="add('Blue Lagoon', 20000)">
+                        <img src="/static/img/blue_lagon.jpg" alt="Blue Lagoon">
+                        <div class="menu-info"><b>Blue Lagoon</b><span>20rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="snack" onclick="add('Kentang Goreng', 15000)">
+                        <img src="/static/img/kentang_goreng.jpg" alt="Kentang Goreng">
+                        <div class="menu-info"><b>Kentang Goreng</b><span>15rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="snack" onclick="add('Roti Bakar', 12000)">
+                        <img src="/static/img/roti_bakar.jpg" alt="Roti Bakar">
+                        <div class="menu-info"><b>Roti Bakar</b><span>12rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="makanan" onclick="add('Mie Goreng', 10000)">
+                        <img src="/static/img/mie_goreng.jpg" alt="Mie Goreng">
+                        <div class="menu-info"><b>Mie Goreng</b><span>10rb</span></div>
+                    </div>
+                    
+                    <div class="menu-card" data-category="makanan" onclick="add('Nasi Goreng', 25000)">
+                        <img src="/static/img/nasi_goreng.jpg" alt="Nasi Goreng">
+                        <div class="menu-info"><b>Nasi Goreng</b><span>25rb</span></div>
+                    </div>
+                </div>
+
+                <div id="cart-list"></div>
+
+                <div class="form-group" style="margin-top:15px;">
+                    <select id="asal" onchange="toggleSched(); checkForm()">
+                        <option value="">-- Pilih Opsi Pesanan --</option>
+                        <option value="Walk-in">🚶 Walk-In</option>
+                        <option value="Jadwal">📅 Web (Penjadwalan)</option>
+                        <option value="Ojol">🛵 Ojek Online</option>
+                    </select>
+                    <div id="error-msg">Pilih menu terlebih dahulu!</div>
+                </div>
+
+                <div id="sched-box" style="display: none; margin-top: 15px; padding: 12px; background: #fffcf5; border: 1px solid #6F4E37; border-radius: 12px;"></div>
+
+                <div style="margin-top: 20px;">
+                    <small style="display:block; margin-bottom:8px; color:var(--primary); font-weight:600;">Metode Pembayaran:</small>
+                    <div style="display: flex; gap: 10px;">
+                        <button type="button" id="opt-cash" onclick="selectPayment('Cash')" style="flex: 1; padding: 12px; border: 2px solid #e2e8f0; border-radius: 12px; background: white; font-weight: bold; cursor: pointer; transition: 0.2s;">
+                            💵 Tunai / Cash
+                        </button>
+                        <button type="button" id="opt-cashless" onclick="selectPayment('Cashless')" style="flex: 1; padding: 12px; border: 2px solid #e2e8f0; border-radius: 12px; background: white; font-weight: bold; cursor: pointer; transition: 0.2s;">
+                            💳 Cashless / QRIS
+                        </button>
+                    </div>
+
+                    <div id="sub-cashless-box" style="display: none; margin-top: 12px; padding: 12px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px;">
+                        <input type="hidden" id="cashless-platform" value="">
+                        <small style="display:block; margin-bottom:8px; color:#64748b; font-weight:600;">Pilih Platform Digital:</small>
+                        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;">
+                            <div class="sub-platform-card" id="platform-qris" onclick="setSubPlatform('QRIS', this)">📷 QRIS ALL</div>
+                            <div class="sub-platform-card" id="platform-dana" onclick="setSubPlatform('DANA', this)">🔵 DANA</div>
+                            <div class="sub-platform-card" id="platform-gopay" onclick="setSubPlatform('GoPay', this)">🟢 GOPAY</div>
+                            <div class="sub-platform-card" id="platform-bca" onclick="setSubPlatform('BCA', this)">🌐 BCA MOBILE</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="info-estimasi-checkout" style="margin-top: 15px; padding: 10px; background: #fffcf5; border-left: 4px solid #f39c12; font-size: 0.9rem; display: none;"></div>
+
+                <div style="display: flex; justify-content: space-between; margin-top: 25px; padding-top: 15px; border-top: 2px solid var(--bg);">
+                    <span>Total Bayar:</span>
+                    <b id="total-txt" style="font-size: 1.2rem; color: var(--primary);">Rp 0</b>
+                </div>
+                
+                <button class="btn-pay" id="btn-pay" onclick="eksekusiKunciHargaDanBayar()" disabled>KONFIRMASI PESANAN</button>
+            </div>
+
+            <div id="waiting-list-container" style="display: none;"></div>
+            <div id="order-status-container" style="display: none;"></div>
+        </div>
+    </div>
+
+    <div class="waves-outer">
+        <svg class="waves" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 24 150 28" preserveAspectRatio="none" shape-rendering="auto">
+            <defs>
+                <path id="gentle-wave" d="M-160 44c30 0 58-18 88-18s58 18 88 18 58-18 88-18 58 18 88 18 v44h-352z" />
+            </defs>
+            <g class="parallax">
+                <use xlink:href="#gentle-wave" x="48" y="0" fill="rgba(111, 78, 55, 0.7)" />
+                <use xlink:href="#gentle-wave" x="48" y="3" fill="rgba(111, 78, 55, 0.5)" />
+                <use xlink:href="#gentle-wave" x="48" y="5" fill="rgba(111, 78, 55, 0.3)" />
+                <use xlink:href="#gentle-wave" x="48" y="7" fill="var(--primary)" />
+            </g>
+        </svg>
+        <div class="wave-base"></div>
+    </div>
+
+    <audio id="notif-sound" src="/sources/notif.mp3" preload="auto"></audio>
+
+    <script src="/sources/app.js"></script>
+    <script>
+        if (typeof window.trackerHargaPesanan === 'undefined') {
+            window.trackerHargaPesanan = {};
+        }
+
+        function toggleSched() {
+            if (typeof window.toggleSched === 'function') {
+                window.toggleSched();
+            }
+        }
+
+        function eksekusiKunciHargaDanBayar() {
+            const txtTotalUtama = document.getElementById('total-txt');
+            if (txtTotalUtama) {
+                const nominalSekarang = parseInt(txtTotalUtama.innerText.replace(/[^0-9]/g, '')) || 0;
+                if (nominalSekarang > 0) {
+                    window.trackerHargaMurniTerakhir = nominalSekarang;
+                }
+            }
+            if (typeof pay === 'function') {
+                pay();
+            }
+        }
+
+        function saringTombolBayarWaitingList() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const idMeja = urlParams.get('id') || urlParams.get('meja');
+            const waitingBox = document.getElementById('waiting-list-container');
+            const adaSesiQRAktif = localStorage.getItem('active_qr_session');
+            
+            if (waitingBox && waitingBox.style.display !== 'none' && !adaSesiQRAktif) {
+                if (!idMeja && !document.getElementById('manual-pay-shortcut')) {
+                    const infoHTML = `
+                        <div id="manual-pay-shortcut" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed #e2e8f0;">
+                            <p style="font-size: 0.8rem; color: #e74c3c; margin: 0 0 5px 0; font-weight: 600; text-align: center;">
+                                ⚠️ Anda belum melakukan scan QR Code Meja
+                            </p>
+                            <button class="btn-secondary-pay" onclick="bukaHalamanBayarLangsung()">BUKA HALAMAN BAYAR</button>
+                        </div>
+                    `;
+                    waitingBox.insertAdjacentHTML('beforeend', infoHTML);
+                }
+            } else if (adaSesiQRAktif) {
+                const tombolLama = document.getElementById('manual-pay-shortcut');
+                if (tombolLama) tombolLama.remove();
+            }
+        }
+
+        function bukaHalamanBayarLangsung() {
+            const formMetodeBayar = document.getElementById('opt-cash');
+            if (formMetodeBayar) {
+                formMetodeBayar.scrollIntoView({ behavior: 'smooth' });
+                formMetodeBayar.style.transform = 'scale(1.02)';
+                setTimeout(() => { formMetodeBayar.style.transform = 'scale(1)'; }, 300);
+            }
+        }
+
+        if (typeof selectedPaymentMethod === 'undefined') {
+            window.selectedPaymentMethod = '';
+        }
+
+        function selectPayment(method) {
+            selectedPaymentMethod = method;
+            const btnCash = document.getElementById('opt-cash');
+            const btnCashless = document.getElementById('opt-cashless');
+            const subBox = document.getElementById('sub-cashless-box');
+            
+            if (btnCash) btnCash.style.borderColor = '#e2e8f0';
+            if (btnCashless) btnCashless.style.borderColor = '#e2e8f0';
+            
+            if (method === 'Cash') {
+                if (btnCash) btnCash.style.borderColor = 'var(--primary)';
+                if (subBox) subBox.style.display = 'none';
+                document.getElementById('cashless-platform').value = '';
+            } else if (method === 'Cashless') {
+                if (btnCashless) btnCashless.style.borderColor = 'var(--primary)';
+                if (subBox) subBox.style.display = 'block';
+            }
+            checkForm();
+        }
+
+        function setSubPlatform(name, element) {
+            document.getElementById('cashless-platform').value = name;
+            document.querySelectorAll('.sub-platform-card').forEach(c => {
+                c.classList.remove('active');
+                c.classList.remove('sub-platform-active');
+            });
+            if (element) {
+                element.classList.add('active');
+                element.classList.add('sub-platform-active');
+            }
+            checkForm();
+        }
+
+        function checkForm() {
+            const btnPay = document.getElementById('btn-pay');
+            const asalElement = document.getElementById('asal');
+            const errorMsg = document.getElementById('error-msg');
+            const asal = asalElement ? asalElement.value : "";
+            const platform = document.getElementById('cashless-platform').value;
+            let isiKeranjang = [];
+            
+            if (window.cart) {
+                isiKeranjang = window.cart;
+            } else if (typeof cart !== 'undefined') {
+                isiKeranjang = cart;
+            }
+            
+            let isReady = (isiKeranjang.length > 0 && asal !== "");
+            if (selectedPaymentMethod === 'Cashless') {
+                if (platform === "") isReady = false;
+            } else if (selectedPaymentMethod === 'Cash') {
+                // Valid
+            } else {
+                isReady = false;
+            }
+            
+            if (btnPay) {
+                btnPay.disabled = !isReady;
+            }
+
+            if (errorMsg) {
+                if (isiKeranjang.length > 0) {
+                    errorMsg.style.display = 'none';
+                } else {
+                    errorMsg.style.display = 'block';
+                }
+            }
+        }
+
+        // ========================================================
+        // 🛠️ SINKRONISASI INDIKATOR SISA STOK BAHAN/MENU (FIXED & OPTIMIZED)
+        // ========================================================
+        let tumpukanRenderStok = null;
+        function renderSisaStokKePelanggan() {
+            if (tumpukanRenderStok) cancelAnimationFrame(tumpukanRenderStok);
+            
+            tumpukanRenderStok = requestAnimationFrame(() => {
+                // Mengambil database stok real-time (bisa dari localStorage / object ter-sinkronisasi)
+                const dataStok = JSON.parse(localStorage.getItem('cafe_fairuz_stok_bahan')) || [];
+                if (dataStok.length === 0) return;
+
+                const areaAplikasi = document.getElementById('main-app');
+                if (!areaAplikasi) return;
+                
+                const semuaSpan = areaAplikasi.getElementsByTagName('span');
+                const semuaB = areaAplikasi.getElementsByTagName('b');
+                const kumpulanElemen = [...semuaSpan, ...semuaB];
+
+                dataStok.forEach(bahan => {
+                    const namaMenuMurni = bahan.nama.replace(/\s*\(.*?\)\s*/g, '').trim().toLowerCase();
+
+                    kumpulanElemen.forEach(elemen => {
+                        const teksElemen = elemen.innerText.trim().toLowerCase();
+                        
+                        // Menggunakan .includes() agar fleksibel mencocokkan teks di menu utama maupun item keranjang
+                        if (teksElemen === namaMenuMurni || (teksElemen.includes(namaMenuMurni) && elemen.closest('#cart-list'))) {
+                            let badgeStok = elemen.parentNode.querySelector('.stok-badge-info');
+                            
+                            if (!badgeStok) {
+                                badgeStok = document.createElement('div');
+                                badgeStok.className = 'stok-badge-info';
+                                elemen.parentNode.insertBefore(badgeStok, elemen.nextSibling);
+                            }
+
+                            // INFO PERMINTAAN: Stok 0 = "🚫 Stok Habis", Stok > 0 = "📦 Sisa Stok: X"
+                            const teksTarget = bahan.jumlah <= 0 ? '🚫 Stok Habis' : `📦 Sisa Stok: ${bahan.jumlah}`;
+                            
+                            if (badgeStok.innerText !== teksTarget) {
+                                badgeStok.innerText = teksTarget;
+                                if (bahan.jumlah <= 0) {
+                                    badgeStok.className = 'stok-badge-info habis';
+                                } else {
+                                    badgeStok.className = 'stok-badge-info';
+                                }
+                            }
+                        }
+                    });
+                });
+            });
+        }
+
+        window.renderLiveStokKeMenu = renderSisaStokKePelanggan;
+
+        window.kurang = function(param) {
+            let isiKeranjang = window.cart || (typeof cart !== 'undefined' ? cart : []);
+            let itemIndex = -1;
+            
+            if (typeof param === 'number') {
+                itemIndex = param;
+            } else if (typeof param === 'string') {
+                itemIndex = isiKeranjang.findIndex(item => item.n.toLowerCase().trim() === param.toLowerCase().trim());
+            }
+
+            if (itemIndex !== -1 && isiKeranjang[itemIndex]) {
+                isiKeranjang[itemIndex].q--;
+                if (isiKeranjang[itemIndex].q <= 0) {
+                    isiKeranjang.splice(itemIndex, 1);
+                }
+                jalankanRenderAman();
+            }
+        };
+
+        function jalankanRenderAman() {
+            let isiKeranjang = window.cart || (typeof cart !== 'undefined' ? cart : []);
+            
+            for (let i = isiKeranjang.length - 1; i >= 0; i--) {
+                if (isiKeranjang[i] && isiKeranjang[i].q <= 0) {
+                    isiKeranjang.splice(i, 1);
+                }
+            }
+
+            if (typeof originalRender === 'function') {
+                originalRender();
+            } else if (typeof render === 'function') {
+                render();
+            }
+
+            setTimeout(() => {
+                const cartList = document.getElementById('cart-list');
+                if (cartList && isiKeranjang.length === 0) {
+                    cartList.innerHTML = ''; 
+                }
+            }, 10);
+        }
+
+        const originalRender = window.render;
+        window.render = function() {
+            let isiKeranjang = window.cart || (typeof cart !== 'undefined' ? cart : []);
+            for (let i = isiKeranjang.length - 1; i >= 0; i--) {
+                if (isiKeranjang[i] && isiKeranjang[i].q <= 0) {
+                    isiKeranjang.splice(i, 1);
+                }
+            }
+            if (typeof originalRender === 'function') originalRender();
+            checkForm();
+            saringTombolBayarWaitingList(); 
+            renderSisaStokKePelanggan(); 
+        };
+
+        document.addEventListener("DOMContentLoaded", () => {
+            setTimeout(renderSisaStokKePelanggan, 300);
+
+            const targetKeranjang = document.getElementById('cart-list');
+            if (targetKeranjang) {
+                let timeoutObserver = null;
+                const observer = new MutationObserver(() => {
+                    if (timeoutObserver) clearTimeout(timeoutObserver);
+                    timeoutObserver = setTimeout(renderSisaStokKePelanggan, 50);
+                });
+                observer.observe(targetKeranjang, { childList: true, subtree: true });
+            }
+        });
+    </script>
+</body>
+</html>

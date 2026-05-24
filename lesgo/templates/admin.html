@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Cafe Fairuz</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght=300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="/sources/style.css">
+</head>
+<body>
+
+    <nav class="navbar">
+        <h1>🛠️ Cafe Fairuz Admin Dashboard</h1>
+    </nav>
+
+    <div class="container" style="margin-top: 20px;">
+        
+        <div class="stat-grid">
+            <div class="stat-card check" style="border-bottom: 4px solid #f39c12;">
+                <small>Menunggu Pembayaran</small>
+                <h2 id="count-unpaid" style="color: #f39c12;">0</h2>
+            </div>
+            <div class="stat-card active">
+                <small>Sedang Diproses Dapur</small>
+                <h2 id="count-active">0</h2>
+            </div>
+            <div class="stat-card done" style="border-bottom: 4px solid var(--success, #27ae60);">
+                <small>Siap Ambil</small>
+                <h2 id="count-done" style="color: var(--success, #27ae60);">0</h2>
+            </div>
+        </div>
+
+        <div class="admin-card" style="border-top: 5px solid #f39c12; margin-bottom: 25px;">
+            <div class="card-header">
+                <h3>💰 Kasir: Verifikasi Pembayaran</h3>
+            </div>
+            <div id="unpaid-list" class="scroll-container"></div>
+        </div>
+
+        <div class="admin-card" style="margin-bottom: 25px;">
+            <div class="card-header">
+                <h3>⏳ Dapur: Antrian Masak</h3>
+                <button onclick="refresh()" class="btn-refresh">🔄 REFRESH</button>
+            </div>
+            <div id="admin-queue-container" class="scroll-container"></div>
+        </div>
+
+        <div class="admin-card" style="border-top: 5px solid var(--success, #27ae60);">
+            <div class="card-header">
+                <h3>✅ Pesanan Siap Diambil</h3>
+                <button onclick="clearAllDone()" class="btn-clear-all" style="background-color: #d63031; color: white; border: none; padding: 10px 15px; border-radius: 5px; font-weight: bold; cursor: pointer;">
+                    <i class="fas fa-trash-alt"></i> HAPUS SEMUA
+                </button>
+            </div>
+            <div id="done-list" class="scroll-container"></div>
+        </div>
+
+    </div>
+
+    <div class="container" style="margin-top: 25px; margin-bottom: 50px;">
+        <div class="admin-card" style="border-top: 5px solid #2ecc71;">
+            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <h3>📦 Live Stok Bahan</h3>
+                <button onclick="tambahBahanBaruPrompt()" style="background-color: #2ecc71; color: white; border: none; padding: 8px 15px; border-radius: 5px; font-weight: bold; cursor: pointer; font-family: 'Poppins', sans-serif;">
+                    ➕ Tambah Jenis Bahan
+                </button>
+            </div>
+            
+            <div id="live-stok-container" class="live-stok-section" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; padding: 15px; max-height: none;">
+                </div>
+        </div>
+    </div>
+
+    <script src="/sources/admin.js"></script>
+
+    <script>
+    // ========================================================
+    // 🛠️ ENGINE UTAMA MANAJEMEN LIVE STOK CAFE FAIRUZ
+    // ========================================================
+
+    // Diubah namanya agar tidak terbentrok dan tertimpa oleh isi file admin.js
+    function renderLiveStokDashboardInternal() {
+        const containerStok = document.getElementById('live-stok-container');
+        if (!containerStok) return;
+
+        // 1. Ambil data stok terbaru dari localStorage
+        let dataStok = JSON.parse(localStorage.getItem('cafe_fairuz_stok_bahan'));
+
+        // 2. Jika localStorage kosong atau rusak, gunakan data default sebagai fallback awal
+        if (!dataStok || dataStok.length === 0 || typeof dataStok[0] !== 'object' || dataStok[0] === null) {
+            dataStok = [
+                { nama: "Air Putih", jumlah: 50 },
+                { nama: "Kopi Aren", jumlah: 30 },
+                { nama: "Kopi Susu", jumlah: 30 },
+                { nama: "Matcha Latte", jumlah: 25 },
+                { nama: "Blue Lagoon", jumlah: 25 },
+                { nama: "Kentang Goreng", jumlah: 20 },
+                { nama: "Roti Bakar", jumlah: 20 },
+                { nama: "Mie Goreng", jumlah: 40 },
+                { nama: "Nasi Goreng", jumlah: 40 }
+            ];
+            localStorage.setItem('cafe_fairuz_stok_bahan', JSON.stringify(dataStok));
+        }
+
+        // Kosongkan kontainer sebelum merender ulang
+        containerStok.innerHTML = '';
+
+        // 3. Render kartu stok dengan properti objek yang dipanggil secara rigid
+        dataStok.forEach((bahan, index) => {
+            // Validasi darurat jika ada sisa data corrupt terselip
+            let namaBahanClean = (bahan && bahan.nama) ? bahan.nama : `Bahan #${index + 1}`;
+            let jumlahBahanClean = (bahan && typeof bahan.jumlah === 'number') ? bahan.jumlah : 0;
+            
+            const apakahStokTipis = jumlahBahanClean <= 5;
+            
+            const templateKartuStok = `
+                <div class="stok-card-item">
+                    <div style="display: flex; align-items: center; justify-content: center; gap: 6px;">
+                        <span>📋</span>
+                        <div class="stok-nama" title="${namaBahanClean}">${namaBahanClean}</div>
+                    </div>
+                    
+                    <div class="stok-angka ${apakahStokTipis ? 'tipis' : ''}">
+                        ${jumlahBahanClean <= 0 ? 'HABIS' : jumlahBahanClean + ' <span style="font-size: 1rem; font-weight:600; color:#7f8c8d;">pcs</span>'}
+                    </div>
+                    
+                    <div class="stok-control-box">
+                        <button class="btn-stok-aksi btn-stok-kurang" onclick="ubahJumlahStokBackend('${namaBahanClean.replace(/'/g, "\\'")}', 'kurang', ${index})">
+                            <i class="fas fa-minus"></i>
+                        </button>
+                        <button class="btn-stok-aksi btn-stok-tambah" onclick="ubahJumlahStokBackend('${namaBahanClean.replace(/'/g, "\\'")}', 'tambah', ${index})">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            containerStok.insertAdjacentHTML('beforeend', templateKartuStok);
+        });
+    }
+
+    // Mengambil paksa kendali window global agar admin.js ikut mengarah ke sini jika memanggil fungsinya
+    window.renderLiveStokDashboard = renderLiveStokDashboardInternal;
+
+    // 🟢 SINKRONISASI FLASK: Fungsi mengubah stok langsung terhubung ke server app.py
+    async function ubahJumlahStokBackend(namaBahan, aksiTombol, indexLokal) {
+        let dataStok = JSON.parse(localStorage.getItem('cafe_fairuz_stok_bahan')) || [];
+        if (dataStok[indexLokal]) {
+            if (aksiTombol === 'tambah') dataStok[indexLokal].jumlah += 1;
+            if (aksiTombol === 'kurang') dataStok[indexLokal].jumlah = Math.max(0, dataStok[indexLokal].jumlah - 1);
+            localStorage.setItem('cafe_fairuz_stok_bahan', JSON.stringify(dataStok));
+            renderLiveStokDashboardInternal();
+        }
+
+        try {
+            let respon = await fetch('/ubah_stok', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nama: namaBahan, aksi: aksiTombol })
+            });
+            let hasil = await respon.json();
+            if (hasil.status === 'success' && hasil.semua_stok) {
+                localStorage.setItem('cafe_fairuz_stok_bahan', JSON.stringify(hasil.semua_stok));
+                renderLiveStokDashboardInternal();
+            }
+        } catch (error) {
+            console.error("Gagal sinkronisasi stok ke server:", error);
+        }
+    }
+
+    // Fungsi modal popup SweetAlert2 untuk menambah jenis bahan/menu baru langsung ke Flask
+    function tambahBahanBaruPrompt() {
+        Swal.fire({
+            title: 'Tambah Bahan / Menu Baru',
+            html: `
+                <div style="text-align: left; font-family: 'Poppins', sans-serif;">
+                    <label style="font-weight: 600; font-size: 0.9rem; color: #4a5568;">Nama Bahan/Menu:</label>
+                    <input id="swal-nama-bahan" class="swal2-input" placeholder="Contoh: Es Cokelat" style="margin-top: 5px; margin-bottom: 15px; width: 80%;">
+                    <label style="font-weight: 600; font-size: 0.9rem; color: #4a5568;">Jumlah Stok Awal:</label>
+                    <input id="swal-stok-bahan" type="number" class="swal2-input" min="0" value="10" style="margin-top: 5px; width: 80%;">
+                </div>
+            `,
+            focusConfirm: false,
+            showCancelButton: true,
+            confirmButtonText: '📦 Simpan Bahan',
+            cancelButtonText: 'Batal',
+            confirmButtonColor: '#2ecc71',
+            cancelButtonColor: '#95a5a6',
+            preConfirm: () => {
+                const namaInput = document.getElementById('swal-nama-bahan').value.trim();
+                const stokInput = parseInt(document.getElementById('swal-stok-bahan').value);
+
+                if (!namaInput) {
+                    Swal.showValidationMessage('Nama bahan/menu tidak boleh kosong!');
+                    return false;
+                }
+                if (isNaN(stokInput) || stokInput < 0) {
+                    Swal.showValidationMessage('Jumlah stok harus berupa angka minimal 0!');
+                    return false;
+                }
+                return { nama: namaInput, jumlah: stokInput };
+            }
+        }).then(async (result) => {
+            if (result.isConfirmed) {
+                try {
+                    let respon = await fetch('/tambah_bahan', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ nama: result.value.nama, jumlah: result.value.jumlah })
+                    });
+                    let hasil = await respon.json();
+                    
+                    if (hasil.status === 'success') {
+                        localStorage.setItem('cafe_fairuz_stok_bahan', JSON.stringify(hasil.semua_stok));
+                        renderLiveStokDashboardInternal();
+                        
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Berhasil Disimpan!',
+                            text: hasil.message,
+                            confirmButtonColor: '#6F4E37'
+                        });
+                    }
+                } catch (error) {
+                    Swal.fire('Error', 'Gagal menyimpan bahan baru ke server Flask', 'error');
+                }
+            }
+        });
+    }
+
+    // 🔄 Pemicu utama: Ambil data live dari server Flask saat halaman terbuka
+    document.addEventListener("DOMContentLoaded", () => {
+        // Eksekusi pembersihan cache lokal yang rusak
+        localStorage.removeItem('cafe_fairuz_stok_bahan');
+        
+        fetch('/monitor')
+            .then(res => res.json())
+            .then(data => {
+                if (data.stok_bahan) {
+                    localStorage.setItem('cafe_fairuz_stok_bahan', JSON.stringify(data.stok_bahan));
+                }
+                renderLiveStokDashboardInternal();
+            })
+            .catch(err => {
+                console.warn("Gagal kontak Flask server, memuat data lokal:", err);
+                renderLiveStokDashboardInternal();
+            });
+    });
+</script>
+
+    <style>
+        .stok-card-item {
+            background: #fdfefe;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: transform 0.2s;
+        }
+        .stok-card-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+        }
+        .stok-nama {
+            font-weight: 600;
+            color: #2c3e50;
+            margin-bottom: 5px;
+            font-size: 1rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .stok-angka {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #27ae60;
+            margin: 10px 0;
+        }
+        .stok-angka.tipis {
+            color: #e74c3c;
+        }
+        .stok-control-box {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 5px;
+        }
+        .btn-stok-aksi {
+            width: 40px;
+            height: 40px;
+            border: none;
+            border-radius: 5px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-stok-aksi:active {
+            opacity: 0.7;
+        }
+        .btn-stok-kurang {
+            background-color: #e74c3c;
+            color: white;
+        }
+        .btn-stok-tambah {
+            background-color: #2ecc71;
+            color: white;
+        }
+    </style>
+</body>
+</html>

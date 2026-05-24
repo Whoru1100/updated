@@ -1,0 +1,734 @@
+// =========================================================================
+// 1. GLOBAL VARIABLES & STATE MANAGEMENT
+// =========================================================================
+let cart = [];
+let myOrderIds = JSON.parse(localStorage.getItem('my_orders') || "[]");
+let lastCallTimestamp = Number(localStorage.getItem('last_call_time')) || 0; 
+let isCalling = false; 
+
+// Kunci anti-spam panggilan otomatis & duplikasi suara internal browser
+let panggilOtomatisSukses = {};
+let terakhirDiputarId = sessionStorage.getItem('last_played_voice_id') || null;
+
+let selectedPaymentMethod = 'Cash';
+let globalAudioElement = null;
+let activeCountdowns = {};
+
+// =========================================================================
+// 2. FORM GUARD & NAVIGATION CONTROLLER (BACK BUTTON PROTECTION)
+// =========================================================================
+function isFormDirty() {
+    return (cart.length > 0 || (document.getElementById('asal') && document.getElementById('asal').value !== ""));
+}
+
+window.addEventListener('beforeunload', function (e) {
+    if (isFormDirty()) {
+        e.preventDefault();
+        const msg = "Anda sedang memilih menu atau opsi pilihan pesanan. Yakin mau kembali/reload?";
+        e.returnValue = msg;
+        return msg;
+    }
+});
+
+function initBackGuard() {
+    if (window.history.state !== 'app-running') {
+        window.history.pushState('app-running', null, '');
+    }
+}
+
+window.addEventListener('popstate', async function (e) {
+    if (isFormDirty()) {
+        window.history.pushState('app-running', null, '');
+        const result = await Swal.fire({
+            title: 'Yakin mau kembali/reload?',
+            text: 'Anda sedang melakukan pengisian menu atau opsi pesanan. Data inputan saat ini akan hilang.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#e74c3c',
+            cancelButtonColor: '#6F4E37',
+            confirmButtonText: 'Ya, Keluar',
+            cancelButtonText: 'Batal'
+        });
+
+        if (result.isConfirmed) {
+            cart = [];
+            if(document.getElementById('asal')) document.getElementById('asal').value = "";
+            window.history.go(-2);
+        }
+    } else {
+        window.history.go(-1);
+    }
+});
+
+// =========================================================================
+// 3. MENU FILTERING & SYSTEM INITIALIZATION
+// =========================================================================
+function filterMenu() {
+    const category = document.getElementById('category-filter').value;
+    const container = document.getElementById('menu-container');
+    const items = document.querySelectorAll('.menu-card');
+    
+    if (category !== "") {
+        container.style.display = 'grid';
+    }
+
+    items.forEach(item => {
+        if (category === 'semua') {
+            item.style.display = 'block';
+        } else {
+            item.style.display = (item.getAttribute('data-category') === category) ? 'block' : 'none';
+        }
+    });
+}
+
+function start() {
+    if (!globalAudioElement) {
+        globalAudioElement = document.createElement('audio');
+        globalAudioElement.style.display = 'none';
+        document.body.appendChild(globalAudioElement);
+    }
+    
+    globalAudioElement.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+    globalAudioElement.play()
+        .then(() => console.log("Izin audio aktif."))
+        .catch(e => console.log("Audio tertahan interaksi:", e));
+
+    document.getElementById('login-screen').style.display = 'none';
+    initBackGuard();
+    
+    // Interval gabungan untuk update UI dan deteksi panggilan suara speaker
+    setInterval(() => {
+        updateStatusPesanan();
+        pantauPanggilan();
+    }, 1500);
+
+    updateStatusPesanan();
+}
+
+// =========================================================================
+// 4. CART & OPERATIONS CONTROLLER
+// =========================================================================
+function add(n, h) {
+    let namaMenuBersih = String(n).trim();
+    
+    let i = cart.find(x => x.n === namaMenuBersih);
+    i ? i.q++ : cart.push({n: namaMenuBersih, h, q: 1});
+    if(document.getElementById('error-msg')) document.getElementById('error-msg').style.display = 'none';
+    render();
+}
+
+function changeQty(n, delta) {
+    let i = cart.find(x => x.n === n);
+    if (i) {
+        i.q += delta;
+        if (i.q <= 0) cart = cart.filter(x => x.n !== n);
+        render();
+    }
+}
+
+// =========================================================================
+// 5. OPSI PESANAN & ESTIMASI WAKTU (UPDATED LOGIC: AKUMULASI PCS LINEAR)
+// =========================================================================
+function toggleSched() {
+    const asalSelect = document.getElementById('asal');
+    const errorMsg = document.getElementById('error-msg');
+    if (cart.length === 0 && asalSelect.value !== "") {
+        if(errorMsg) {
+            errorMsg.style.display = 'block';
+            errorMsg.classList.add('shake');
+            setTimeout(() => errorMsg.classList.remove('shake'), 400);
+        }
+        asalSelect.value = ""; 
+        return;
+    }
+    if(errorMsg) errorMsg.style.display = 'none';
+    if(document.getElementById('sched-box')) {
+        document.getElementById('sched-box').style.display = (asalSelect.value === 'Jadwal') ? 'block' : 'none';
+    }
+    render();
+}
+
+function hitungEstimasiKeranjang() {
+    if (cart.length === 0) return 0;
+
+    // Kata kunci klasifikasi menu
+    const keywordMakanan = ['mie', 'nasi', 'kentang', 'roti', 'goreng', 'bakar', 'snack', 'ayam'];
+    const keywordMinuman = ['kopi', 'teh', 'tea', 'jus', 'juice', 'matcha', 'latte', 'susu', 'aren', 'ice', 'chocho'];
+
+    let totalQtyMakanan = 0;
+    let totalQtyMinuman = 0;
+    let totalQtyLainnya = 0;
+
+    cart.forEach(item => {
+        const namaBersih = item.n.toLowerCase().trim();
+        
+        if (keywordMakanan.some(keyword => namaBersih.includes(keyword))) {
+            totalQtyMakanan += item.q; // Akumulasi pcs makanan
+        } else if (keywordMinuman.some(keyword => namaBersih.includes(keyword))) {
+            totalQtyMinuman += item.q; // Akumulasi pcs minuman
+        } else {
+            totalQtyLainnya += item.q; // Akumulasi pcs menu tak terduga (default cadangan)
+        }
+    });
+
+    // Menghitung total menit secara linear berdasarkan kuantitas per porsi
+    let menitMakanan = totalQtyMakanan * 6;
+    let menitMinuman = totalQtyMinuman * 3;
+    let menitLainnya = totalQtyLainnya * 4; // Default cadangan aman 4 menit per pcs
+
+    return menitMakanan + menitMinuman + menitLainnya;
+}
+
+// =========================================================================
+// 6. PAYMENT SELECTION & GATEWAY MANAGEMENT
+// =========================================================================
+function selectPayment(method) {
+    const asalSelect = document.getElementById('asal');
+    const asalValue = asalSelect ? asalSelect.value : "";
+    
+    if (cart.length === 0 || asalValue === "") {
+        const errorMsg = document.getElementById('error-msg');
+        if (errorMsg) {
+            errorMsg.innerText = "Silakan pilih menu and opsi pesanan terlebih dahulu!";
+            errorMsg.style.display = 'block';
+        }
+        return; 
+    }
+
+    selectedPaymentMethod = method;
+    const cashBtn = document.getElementById('opt-cash');
+    const cashlessBtn = document.getElementById('opt-cashless');
+    const subCashlessBox = document.getElementById('sub-cashless-box');
+    
+    if (cashBtn && cashlessBtn) {
+        if (method === 'Cash') {
+            cashBtn.classList.add('active-payment');
+            cashlessBtn.classList.remove('active-payment');
+            if (subCashlessBox) subCashlessBox.style.display = 'none';
+        } else {
+            cashlessBtn.classList.add('active-payment');
+            cashBtn.classList.remove('active-payment');
+            if (subCashlessBox) subCashlessBox.style.display = 'block';
+            setSubPlatform('QRIS'); 
+        }
+    }
+}
+
+// =========================================================================
+// 7. RENDERING ENGINE (CART VIEW)
+// =========================================================================
+function render() {
+    let total = 0;
+    const list = document.getElementById('cart-list');
+    if(list) {
+        list.innerHTML = cart.map(i => {
+            total += (i.h * i.q);
+            return `<div class="cart-item">
+                <div class="item-info"><b>${i.n}</b><span>Rp ${(i.h * i.q).toLocaleString()}</span></div>
+                <div class="qty-controls">
+                    <button class="btn-qty" onclick="changeQty('${i.n}', -1)">−</button>
+                    <span class="qty-val">${i.q}</span>
+                    <button class="btn-qty" onclick="changeQty('${i.n}', 1)">+</button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+    
+    if(document.getElementById('total-txt')) document.getElementById('total-txt').innerText = "Rp " + total.toLocaleString();
+    
+    const infoEstimasiBox = document.getElementById('info-estimasi-checkout');
+    if (cart.length > 0) {
+        const estMenit = hitungEstimasiKeranjang();
+        if (infoEstimasiBox) {
+            infoEstimasiBox.innerHTML = `⏳ Perkiraan waktu tunggu pembuatan: <b>±${estMenit} Menit</b>`;
+            infoEstimasiBox.style.display = 'block';
+        }
+    } else {
+        if (infoEstimasiBox) infoEstimasiBox.style.display = 'none';
+    }
+
+    const cashBtn = document.getElementById('opt-cash');
+    const cashlessBtn = document.getElementById('opt-cashless');
+    const asalSelect = document.getElementById('asal');
+    const asalValue = asalSelect ? asalSelect.value : "";
+    const isLocked = (cart.length === 0 || asalValue === "");
+
+    if (cashBtn && cashlessBtn) {
+        cashBtn.disabled = isLocked;
+        cashlessBtn.disabled = isLocked;
+
+        if (isLocked) {
+            cashBtn.style.opacity = "0.5";
+            cashBtn.style.cursor = "not-allowed";
+            cashlessBtn.style.opacity = "0.5";
+            cashlessBtn.style.cursor = "not-allowed";
+            
+            cashBtn.classList.remove('active-payment');
+            cashlessBtn.classList.remove('active-payment');
+            const subCashlessBox = document.getElementById('sub-cashless-box');
+            if (subCashlessBox) subCashlessBox.style.display = 'none';
+            selectedPaymentMethod = 'Cash'; 
+        } else {
+            cashBtn.style.opacity = "1";
+            cashBtn.style.cursor = "pointer";
+            cashlessBtn.style.opacity = "1";
+            cashlessBtn.style.cursor = "pointer";
+        }
+    }
+
+    if(document.getElementById('btn-pay')) {
+        document.getElementById('btn-pay').disabled = cart.length === 0 || asalValue === "";
+    }
+}
+
+function setSubPlatform(platform) {
+    const inputPlatform = document.getElementById('cashless-platform');
+    if (inputPlatform) inputPlatform.value = platform;
+
+    const cards = document.querySelectorAll('.sub-platform-card');
+    cards.forEach(card => card.classList.remove('sub-platform-active'));
+
+    let activeId = 'platform-qris';
+    if (platform === 'DANA') activeId = 'platform-dana';
+    if (platform === 'GoPay') activeId = 'platform-gopay';
+    if (platform === 'BCA') activeId = 'platform-bca';
+
+    const activeCard = document.getElementById(activeId);
+    if (activeCard) activeCard.classList.add('sub-platform-active');
+}
+
+// =========================================================================
+// 8. CUSTOM POPUP DIALOGS (SWEETALERT2 INTERFACE)
+// =========================================================================
+function bukaPopupQRIS(orderId, shortId, platformName = "QRIS") {
+    const qrImageUrl = `/get_qr/${orderId}`; 
+    let badgeHtml = `<span style="background: #4a5568; color: white; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">📷 QRIS ALL PAYMENT</span>`;
+    if (platformName === 'DANA') badgeHtml = `<span style="background: #0284c7; color: white; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">🔴 DANA</span>`;
+    else if (platformName === 'GoPay') badgeHtml = `<span style="background: #16a34a; color: white; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">🟢 GOPAY</span>`;
+    else if (platformName === 'BCA') badgeHtml = `<span style="background: #1d4ed8; color: white; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">🔵 BCA MOBILE</span>`;
+
+    Swal.fire({
+        title: 'SCAN UNTUK BAYAR',
+        html: `
+            <div style="text-align: center; padding: 5px; font-family: sans-serif;">
+                <div style="margin-bottom: 10px;">${badgeHtml}</div>
+                
+                <div id="qris-status-badge" style="margin: 10px 0; font-weight: bold; color: #c62828; background: #ffebee; display: inline-block; padding: 4px 15px; border-radius: 15px; font-size: 0.85rem;">
+                    Status: Belum Bayar
+                </div>
+
+                <div style="background: #ffffff; padding: 10px; display: inline-block; border-radius: 12px; border: 2px solid #f1f5f9; margin-top: 5px;">
+                    <img src="${qrImageUrl}" alt="QRIS Code" style="width: 200px; height: 200px; display: block; margin: 0 auto;">
+                </div>
+
+                <div style="margin-top: 15px;">
+                    <button id="btn-buka-gerbang" onclick="handleUserScan('${String(orderId).trim()}')" 
+                        style="display: inline-block; background: #0056b3; color: white; padding: 12px 20px; border-radius: 8px; border: none; font-size: 0.9rem; cursor: pointer; font-weight: bold; width: 100%; box-sizing: border-box;">
+                        Buka Halaman Pembayaran
+                    </button>
+
+                    <button id="btn-konfirmasi-sudah-bayar" onclick="Swal.clickConfirm()" 
+                        style="display: none; background: #6F4E37; color: white; padding: 12px 20px; border-radius: 8px; border: none; font-size: 0.9rem; cursor: pointer; font-weight: bold; width: 100%; box-sizing: border-box;">
+                        Saya Sudah Bayar
+                    </button>
+                </div>
+                
+                <h4 style="margin-top: 15px; margin-bottom: 5px;">No. Antrian: #${shortId}</h4>
+            </div>
+        `,
+        showConfirmButton: false, 
+        allowOutsideClick: false
+    });
+}
+
+function handleUserScan(orderId) {
+    window.open(`/pay/${orderId}`, '_blank');
+    
+    const badgeStatus = document.getElementById('qris-status-badge');
+    const btnBukaGerbang = document.getElementById('btn-buka-gerbang');
+    const btnSudahBayar = document.getElementById('btn-konfirmasi-sudah-bayar');
+
+    if (badgeStatus && btnBukaGerbang && btnSudahBayar) {
+        badgeStatus.innerText = "Status: Sudah Scan QR (Menunggu Pembayaran)";
+        badgeStatus.style.color = "#d35400";
+        badgeStatus.style.background = "#fff3e0";
+        btnBukaGerbang.style.display = "none";
+        btnSudahBayar.style.display = "inline-block";
+    }
+}
+
+function bukaPopupCash(orderId, shortId) {
+    const nomorBersih = shortId.replace('#', '');
+    
+    Swal.fire({
+        title: 'PESANAN DIPARKIR',
+        html: `
+            <div style="text-align: center; padding: 5px; font-family: 'Poppins', sans-serif;">
+                <div style="margin-bottom: 15px;">
+                    <span style="background: #4a5568; color: white; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">💵 TUNAI / CASH</span>
+                </div>
+                
+                <div id="cash-status-badge" style="margin: 5px 0 15px 0; font-weight: bold; color: #c62828; background: #ffebee; display: inline-block; padding: 4px 15px; border-radius: 15px; font-size: 0.85rem;">
+                    Status: Menunggu Pembayaran di Kasir
+                </div>
+
+                <p style="font-size: 0.85rem; color: #4a5568; margin-bottom: 15px; line-height: 1.4;">
+                    Silakan menuju ke meja kasir untuk menyerahkan uang tunai. Setelah menyerahkan uang, klik tombol konfirmasi di bawah ini.
+                </p>
+
+                <div style="margin-top: 15px;">
+                    <button id="btn-konfirmasi-cash" onclick="handleUserCashConfirm('${String(orderId).trim()}')" 
+                        style="display: inline-block; background: #2c3e50; color: white; padding: 12px 20px; border-radius: 8px; border: none; font-size: 0.9rem; cursor: pointer; font-weight: bold; width: 100%; box-sizing: border-box;">
+                        Saya Sudah Bayar di Kasir
+                    </button>
+                    
+                    <button id="btn-acc-cash-done" onclick="Swal.clickConfirm()" 
+                        style="display: none; background: #6F4E37; color: white; padding: 12px 20px; border-radius: 8px; border: none; font-size: 0.9rem; cursor: pointer; font-weight: bold; width: 100%; box-sizing: border-box;">
+                        Oke, Tutup
+                    </button>
+                </div>
+
+                <h4 style="margin-top: 20px; color: #2c3e50; font-size: 1.1rem; font-weight: 600;">No. Antrian: <span style="color: #6F4E37;">#${nomorBersih}</span></h4>
+            </div>
+        `,
+        showConfirmButton: false,
+        allowOutsideClick: false
+    });
+}
+
+function handleUserCashConfirm(orderId) {
+    window.open(`/pay/${orderId}`, '_blank');
+    
+    const badgeStatus = document.getElementById('cash-status-badge');
+    const btnKonfirmasi = document.getElementById('btn-konfirmasi-cash');
+    const btnTutup = document.getElementById('btn-acc-cash-done');
+
+    if (badgeStatus && btnKonfirmasi && btnTutup) {
+        badgeStatus.innerText = "Status: Menunggu Validasi Fisik Kasir";
+        badgeStatus.style.color = "#d35400";
+        badgeStatus.style.background = "#fff3e0";
+        btnKonfirmasi.style.display = "none";
+        btnTutup.style.display = "inline-block";
+    }
+}
+
+// =========================================================================
+// 9. SUBMIT CHECKOUT TRANSACTION ENGINE (DENGAN SINKRONISASI ESTIMASI)
+// =========================================================================
+async function pay() {
+    const btn = document.getElementById('btn-pay');
+    const asalSelect = document.getElementById('asal');
+    const asal = asalSelect.value;
+    let waktuInfo = "Langsung";
+    
+    if(asal === 'Jadwal') {
+        const time = document.getElementById('sched-time').value;
+        const date = document.getElementById('sched-date').value;
+        if(!time || !date) return Swal.fire('Oops', 'Lengkapi waktu pengambilan!', 'warning');
+        waktuInfo = `Tgl ${date} Jam ${time}`;
+    }
+
+    btn.disabled = true;
+    btn.innerText = "SEDANG DIPROSES...";
+
+    let metodePembayaranFinal = "";
+    let platformTerpilih = "";
+
+    if (selectedPaymentMethod === 'Cashless') {
+        metodePembayaranFinal = "Cashless";
+        const platformTerprioritas = document.getElementById('cashless-platform') ? document.getElementById('cashless-platform').value : "QRIS";
+        platformTerpilih = platformTerprioritas || "QRIS";
+    } else {
+        metodePembayaranFinal = "Cash";
+        platformTerpilih = "Cash";
+    }
+
+    // Menghitung estimasi linear akumulatif per pcs untuk dikirim ke backend
+    const estimasiMenit = hitungEstimasiKeranjang();
+    const estimasiDetik = estimasiMenit * 60;
+
+    const payload = { 
+        item: cart.map(i => `${i.q} ${i.n}`).join(', '), 
+        asal: asal, 
+        waktu: waktuInfo,
+        pembayaran: metodePembayaranFinal === 'Cashless' ? `Cashless (${platformTerpilih})` : 'Cash',
+        estimasi: estimasiDetik,       // Format backend standar (Detik)
+        estimasi_kustom: estimasiMenit  // Format display live monitoring (Menit)
+    };
+
+    try {
+        const res = await fetch('/checkout', { 
+            method: 'POST', 
+            headers: {'Content-Type': 'application/json'}, 
+            body: JSON.stringify(payload) 
+        });
+        
+        if(!res.ok) throw new Error("Gagal menyimpan ke server");
+        
+        const result = await res.json();
+        const orderIdReal = result.id || result._id || result.insertedId;
+        if (!orderIdReal) throw new Error("Server tidak mengembalikan ID antrian yang valid");
+
+        const rawIdStr = String(orderIdReal).trim();
+        const shortId = rawIdStr.length >= 3 ? rawIdStr.slice(-3) : rawIdStr.padStart(3, '0');
+        
+        myOrderIds.push(String(orderIdReal));
+        localStorage.setItem('my_orders', JSON.stringify(myOrderIds));
+        
+        if (metodePembayaranFinal === "Cashless") {
+            bukaPopupQRIS(orderIdReal, shortId, platformTerpilih);
+        } else {
+            bukaPopupCash(orderIdReal, shortId);
+        }
+
+        cart = []; 
+        if(asalSelect) asalSelect.value = ""; 
+        if(document.getElementById('sched-box')) document.getElementById('sched-box').style.display = 'none';
+        render();
+
+        setTimeout(async () => {
+            await updateStatusPesanan();
+            btn.disabled = false;
+            btn.innerText = "KONFIRMASI PESANAN";
+        }, 300);
+        
+    } catch(e) { 
+        console.error(e);
+        Swal.fire('Error', 'Gagal memproses pesanan, silakan coba lagi.', 'error'); 
+        btn.disabled = false;
+        btn.innerText = "KONFIRMASI PESANAN";
+    }
+}
+
+// =========================================================================
+// 10. CANCEL ORDER CONTROLLER
+// =========================================================================
+async function cancelOrder(orderId) {
+    const resultConfirm = await Swal.fire({
+        title: 'Batalkan Pesanan?',
+        text: "Pesanan ini akan dihapus dari antrian.",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e74c3c',
+        cancelButtonColor: '#6F4E37',
+        confirmButtonText: 'Ya, Batalkan!',
+        cancelButtonText: 'Tidak'
+    });
+
+    if (!resultConfirm.isConfirmed) return;
+
+    try {
+        const res = await fetch('/delete_permanent', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ id: String(orderId).trim() })
+        });
+
+        if(res.ok) {
+            myOrderIds = myOrderIds.filter(id => String(id).trim() !== String(orderId).trim());
+            localStorage.setItem('my_orders', JSON.stringify(myOrderIds));
+            
+            Swal.fire({
+                title: 'Dibatalkan!',
+                text: 'Pesanan Anda berhasil dibatalkan.',
+                icon: 'success',
+                confirmButtonColor: '#6F4E37'
+            });
+            
+            if (activeCountdowns[orderId]) {
+                clearInterval(activeCountdowns[orderId]);
+                delete activeCountdowns[orderId];
+            }
+            updateStatusPesanan();
+        } else {
+            Swal.fire('Gagal', 'Pesanan gagal dibatalkan atau sudah diproses kasir.', 'error');
+        }
+    } catch(e) {
+        Swal.fire('Error', 'Terjadi kesalahan jaringan.', 'error');
+    }
+}
+
+// =========================================================================
+// 11. LIVE COUNTDOWN KITCHEN ENGINE (STABLE REAL-TIME RENDERING)
+// =========================================================================
+function startLiveCountdown(orderId, sisaDetik, elemenTarget) {
+    if (activeCountdowns[orderId]) {
+        return; 
+    }
+
+    function perbaruiTeks() {
+        const targetSekarang = document.getElementById(`countdown-box-${orderId}`);
+        if (!targetSekarang) {
+            clearInterval(activeCountdowns[orderId]);
+            delete activeCountdowns[orderId];
+            return;
+        }
+
+        if (sisaDetik <= 0) {
+            targetSekarang.innerHTML = `⏳ Estimasi Masak: <span style="color:#27ae60; font-weight:700;">Hampir Siap!</span>`;
+            clearInterval(activeCountdowns[orderId]);
+            delete activeCountdowns[orderId];
+            return;
+        }
+
+        const m = Math.floor(sisaDetik / 60);
+        const s = sisaDetik % 60;
+        const teksDetik = s < 10 ? '0' + s : s;
+        
+        targetSekarang.innerHTML = `⏳ Estimasi Masak: <span style="color:#e67e22; font-weight:700;">${m}:${teksDetik}</span>`;
+        sisaDetik--;
+    }
+
+    perbaruiTeks();
+    activeCountdowns[orderId] = setInterval(perbaruiTeks, 1000);
+}
+
+// =========================================================================
+// 12. REAL-TIME MONITORING (SINKRONISASI AKTIF DURASI MINUTER)
+// =========================================================================
+async function updateStatusPesanan() {
+    if (myOrderIds.length === 0) {
+        document.getElementById('order-status-container').innerHTML = '';
+        return;
+    }
+
+    try {
+        const res = await fetch('/monitor');
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const semuaOrder = [...(data.belum_bayar || []), ...(data.antrian || []), ...(data.selesai || [])];
+        const pesananSaya = semuaOrder.filter(o => myOrderIds.includes(String(o.id).trim()));
+
+        if (pesananSaya.length === 0) {
+            document.getElementById('order-status-container').innerHTML = '';
+            return;
+        }
+
+        const container = document.getElementById('order-status-container');
+        let htmlContent = `<h3 style="margin-top:30px; color:var(--primary);">📋 Status Pesanan Anda</h3>`;
+
+        pesananSaya.forEach(o => {
+            const shortId = String(o.id).slice(-3).padStart(3, '0');
+            
+            let badgeColor = '#f39c12'; 
+            let statusTeks = o.status || 'Belum Bayar';
+
+            if (statusTeks === 'Belum Bayar' || statusTeks === 'Menunggu Verifikasi') badgeColor = '#d35400';
+            if (statusTeks === 'WAITING LIST') badgeColor = '#2980b9';
+            if (statusTeks === 'SEDANG DIMASAK') badgeColor = '#e67e22';
+            if (statusTeks === 'SIAP AMBIL') badgeColor = '#27ae60';
+
+            let cetakPembayaran = o.pembayaran ? o.pembayaran : 'Cash';
+            let cetakAsal = o.asal ? o.asal : 'Walk-in';
+            let cetakWaktu = o.waktu ? o.waktu : 'Langsung';
+
+            htmlContent += `
+                <div class="card" style="border-left: 5px solid ${badgeColor}; margin-bottom:15px; padding:15px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-weight:700; font-size:1.1rem; color:var(--primary);">No. Antrian #${shortId}</span>
+                        <span style="background:${badgeColor}; color:white; padding:3px 10px; border-radius:12px; font-size:0.75rem; font-weight:700;">${statusTeks}</span>
+                    </div>
+                    <p style="font-size:0.85rem; color:#4a5568; margin:5px 0;"><b>Menu:</b> ${o.item}</p>
+                    <p style="font-size:0.85rem; color:#718096; margin:5px 0;"><b>Opsi:</b> ${cetakAsal} (${cetakWaktu})</p>
+                    <p style="font-size:0.85rem; color:#718096; margin:5px 0;"><b>Pembayaran:</b> ${cetakPembayaran}</p>
+                    
+                    <div id="countdown-box-${o.id}" style="font-size:0.85rem; margin-top:8px; color:#4a5568; min-height: 20px;"></div>
+                    
+                    ${(statusTeks === 'Belum Bayar' || statusTeks === 'Menunggu Verifikasi') ? `
+                        <button onclick="cancelOrder('${o.id}')" style="margin-top:10px; background:#e74c3c; color:white; border:none; padding:6px 12px; border-radius:6px; font-size:0.75rem; font-weight:600; cursor:pointer;">❌ Batalkan Pesanan</button>
+                    ` : ''}
+                </div>
+            `;
+        });
+
+        container.innerHTML = htmlContent;
+
+        pesananSaya.forEach(o => {
+            const elemenBox = document.getElementById(`countdown-box-${o.id}`);
+            if (!elemenBox) return;
+
+            if (o.status === 'SEDANG DIMASAK') {
+                // Konversi angka representasi menit dari properti estimasi_kustom menjadi satuan detik
+                let nilaiMenit = o.estimasi_kustom ? parseInt(o.estimasi_kustom, 10) : 0;
+                let sisaDetikFinal = nilaiMenit * 60;
+
+                if (sisaDetikFinal > 0) {
+                    startLiveCountdown(o.id, sisaDetikFinal, elemenBox);
+                } else {
+                    elemenBox.innerHTML = `⏳ Estimasi Masak: <span style="color:#e67e22; font-weight:700;">Sedang disiapkan...</span>`;
+                }
+            } else if (o.status === 'SIAP AMBIL') {
+                elemenBox.innerHTML = `<span style="color:#27ae60; font-weight:700; display:block;">🔔 Pesanan SELESAI! Silakan ambil di Kasir.</span>`;
+                if (activeCountdowns[o.id]) {
+                    clearInterval(activeCountdowns[o.id]);
+                    delete activeCountdowns[o.id];
+                }
+            } else if (o.status === 'WAITING LIST') {
+                elemenBox.innerHTML = `⏳ Status: <span style="color:#2980b9; font-weight:600;">Mengantri masuk dapur...</span>`;
+            } else if (o.status === 'Menunggu Verifikasi') {
+                elemenBox.innerHTML = `⏳ Status: <span style="color:#d35400; font-weight:600;">Menunggu kasir menekan tombol ACC...</span>`;
+            } else {
+                elemenBox.innerHTML = '';
+            }
+        });
+
+    } catch (e) {
+        console.error("Gagal sinkronisasi data monitor pesanan:", e);
+    }
+}
+
+// =========================================================================
+// 13. AUDIO PAREGATE & AUTO-CALL LOUDSPEAKER (TEXT-TO-SPEECH)
+// =========================================================================
+async function pantauPanggilan() {
+    if (isCalling) return;
+
+    try {
+        const res = await fetch('/cek_panggilan');
+        if (!res.ok) return;
+        const data = await res.json();
+        
+        const targetId = String(data.panggil_id || "0");
+
+        if (targetId !== "0" && targetId !== terakhirDiputarId) {
+            isCalling = true;
+            terakhirDiputarId = targetId;
+            sessionStorage.setItem('last_played_voice_id', targetId);
+            
+            const shortId = targetId.slice(-3).padStart(3, '0');
+            await putarSuaraPanggilan(shortId);
+            isCalling = false;
+        }
+    } catch (e) {
+        console.error("Gagal memantau trigger audio speaker:", e);
+        isCalling = false;
+    }
+}
+
+function putarSuaraPanggilan(shortId) {
+    return new Promise((resolve) => {
+        if (!('speechSynthesis' in window)) {
+            console.log("Browser tidak mendukung Text-to-Speech.");
+            return resolve();
+        }
+
+        const susunanAngka = shortId.split('').join(' ');
+        const teksPanggilan = `Panggilan untuk nomor antrian. ${susunanAngka}. Silakan ambil pesanan Anda di kasir. Terima kasih.`;
+        
+        const utterance = new SpeechSynthesisUtterance(teksPanggilan);
+        utterance.lang = 'id-ID'; 
+        utterance.rate = 0.85; 
+        utterance.pitch = 1.0;
+
+        utterance.onend = () => {
+            resolve();
+        };
+
+        utterance.onerror = (e) => {
+            resolve();
+        };
+
+        window.speechSynthesis.speak(utterance);
+    });
+}
